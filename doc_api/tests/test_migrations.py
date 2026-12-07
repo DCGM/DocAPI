@@ -8,6 +8,35 @@ from doc_api.tests.helpers import migrate
 
 
 @pytest.mark.asyncio
+async def test_upgrade_engine_visibility(isolated_database):
+    engine = isolated_database.engine
+    await migrate(engine, "f73a9c20b514")
+    async with engine.begin() as db:
+        await db.execute(text("""
+            INSERT INTO engines (id, name, version, description, "default", active, created_date)
+            VALUES (:first, 'Engine', '1', 'First version', false, false, now()),
+                   (:second, 'Engine', '2', 'Second version', true, true, now())
+        """), {"first": uuid4(), "second": uuid4()})
+
+    await migrate(engine, "head")
+    async with engine.begin() as db:
+        rows = (await db.execute(text(
+            'SELECT version, active, "default", public FROM engines ORDER BY version'
+        ))).all()
+        assert rows == [("1", False, False, True), ("2", True, True, True)]
+        columns = await db.run_sync(lambda conn: {c["name"]: c for c in inspect(conn).get_columns("engines")})
+        assert columns["public"]["default"] is None
+        assert not columns["public"]["nullable"]
+
+    await migrate(engine, "f73a9c20b514", downgrade=True)
+    async with engine.begin() as db:
+        rows = (await db.execute(text('SELECT version, active, "default" FROM engines ORDER BY version'))).all()
+        assert rows == [("1", False, False), ("2", True, True)]
+        columns = await db.run_sync(lambda conn: {c["name"] for c in inspect(conn).get_columns("engines")})
+        assert "public" not in columns
+
+
+@pytest.mark.asyncio
 async def test_upgrade_existing_jobs(isolated_database):
     """Start before cleanup tracking, populate jobs, then upgrade through Alembic."""
     engine = isolated_database.engine

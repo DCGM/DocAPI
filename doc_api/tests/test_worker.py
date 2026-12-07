@@ -1561,6 +1561,48 @@ async def test_get_engine_files_404_engine_not_found(client, worker_headers):
     assert response.json()["code"] == AppCode.ENGINE_NOT_FOUND.value
 
 
+@pytest.mark.asyncio
+async def test_get_private_engine_files_respects_worker_lease(
+    client, worker_headers, other_worker_headers, management_headers, engine_factory,
+    job_factory, worker_key, db_sessions, monkeypatch,
+):
+    monkeypatch.setattr(config, "JOB_TIMEOUT_SECONDS", 60)
+    monkeypatch.setattr(config, "JOB_TIMEOUT_GRACE_SECONDS", 10)
+    engine = await engine_factory(public=False, files_updated=datetime.now(timezone.utc))
+    (Path(config.ENGINES_DIR) / f"{engine.id}.zip").write_bytes(VALID_ZIP)
+    url = f"/v1/engines/{engine.id}/files"
+
+    response = await client.get(url, headers=worker_headers)
+    assert response.status_code == 200, response.text
+    assert response.content == VALID_ZIP
+
+    async with db_sessions.begin() as db:
+        (await db.get(model.Engine, engine.id)).active = False
+    response = await client.get(url, headers=worker_headers)
+    assert response.status_code == 404
+    assert response.json()["code"] == AppCode.ENGINE_NOT_FOUND.value
+    assert (await client.get(url, headers=management_headers)).status_code == 200
+
+    job_id = await job_factory(ProcessingState.PROCESSING)
+    async with db_sessions.begin() as db:
+        (await db.get(model.Job, job_id)).engine_id = engine.id
+    assert (await client.get(url, headers=worker_headers)).status_code == 200
+    assert (await client.get(url, headers=other_worker_headers)).status_code == 404
+
+    async with db_sessions.begin() as db:
+        job = await db.get(model.Job, job_id)
+        job.last_change = datetime.now(timezone.utc) - timedelta(minutes=2)
+    assert (await client.get(url, headers=worker_headers)).status_code == 200
+    await run_lease_check(db_sessions)
+    assert (await client.get(url, headers=worker_headers)).status_code == 404
+
+    async with db_sessions.begin() as db:
+        job = await db.get(model.Job, job_id)
+        job.worker_key_id = worker_key.id
+        job.state = ProcessingState.DONE
+    assert (await client.get(url, headers=worker_headers)).status_code == 404
+
+
 @pytest.mark.parametrize("worker_role", ["worker", "admin", "manager"])
 @pytest.mark.parametrize("failure", ["open", "read", "disconnect"])
 @pytest.mark.asyncio

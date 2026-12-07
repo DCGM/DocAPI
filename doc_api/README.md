@@ -124,6 +124,26 @@ selected, provided the engine is active.
 The manager role requires the accompanying database migration. Downgrading
 requires reassigning all manager keys to another role first.
 
+### Engine visibility
+
+Engine management accepts a `public` flag on create and update. The migration
+sets it to `true` for existing engines, and new engines default to `true`.
+Regular users can discover, select, or receive as a default only public active
+engines. Admins and managers can list private and inactive engines and retain
+their existing job-selection rules. Before downgrading, deactivate private
+engines that should stay hidden because the older API lists every active engine.
+
+Use `GET /v1/engines?public=true` to list public engines or
+`GET /v1/engines?public=false` to list private engines within the caller's access.
+For regular user and read-only keys, the private filter returns an empty list.
+
+A worker can find any active engine through `GET /v1/engines`, including a
+private one. The response includes the engine UUID and `files_updated` when an
+archive has been uploaded. The archive endpoint allows worker access to active
+engines and to an inactive version assigned to one of the worker's processing
+jobs. The lease checker handles expired assignments. Requests for an inactive
+engine outside that scope return 404.
+
 ### Admin overrides
 
 An active admin key can use every authenticated endpoint and bypasses ownership,

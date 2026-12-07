@@ -341,7 +341,8 @@ async def patch_engine(
        engine_update.description is None and \
        "definition" not in engine_update.model_fields_set and \
        engine_update.default is None and \
-       engine_update.active is None:
+       engine_update.active is None and \
+       engine_update.public is None:
         raise DocAPIClientErrorException(
             status=fastapi.status.HTTP_400_BAD_REQUEST,
             code=AppCode.ENGINE_UPDATE_NO_FIELDS,

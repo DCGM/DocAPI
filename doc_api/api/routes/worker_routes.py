@@ -202,7 +202,9 @@ GET_ENGINE_FILES_RESPONSES = {
     tags=["Worker"],
     openapi_extra={"x-order": 203},
     operation_id="w0203",
-    description="Download the engine files ZIP archive.",
+    description="Download the engine files ZIP archive. Workers can download active engines "
+                "and engine versions assigned to one of their processing jobs. "
+                "An engine outside that scope returns 404.",
     responses=make_responses(GET_ENGINE_FILES_RESPONSES))
 async def get_engine_files(
         request: Request,
@@ -210,7 +212,10 @@ async def get_engine_files(
         key: model.Key = Depends(require_api_key(base_objects.KeyRole.WORKER)),
         db: AsyncSession = Depends(get_async_session)):
 
-    db_engine, code = await general_cruds.get_engine(db=db, engine_id=engine_id)
+    worker_key_id = key.id if key.role == base_objects.KeyRole.WORKER else None
+    db_engine, code = await general_cruds.get_engine(
+        db=db, engine_id=engine_id, worker_key_id=worker_key_id,
+    )
 
     if code == AppCode.ENGINE_RETRIEVED and (key.role == base_objects.KeyRole.ADMIN or db_engine.files_updated is not None):
         engine_files_path = os.path.join(config.ENGINES_DIR, f"{db_engine.id}.zip")

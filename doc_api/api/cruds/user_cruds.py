@@ -15,7 +15,9 @@ from doc_api.api.schemas import base_objects
 logger = logging.getLogger(__name__)
 
 
-async def create_job(*, db: AsyncSession, key_id: UUID, job_definition: base_objects.JobDefinition, active_engine: bool = False) -> Tuple[Optional[model.Job], AppCode]:
+async def create_job(*, db: AsyncSession, key_id: UUID, job_definition: base_objects.JobDefinition,
+                     require_active_engine: bool = False,
+                     require_public_engine: bool = False) -> Tuple[Optional[model.Job], AppCode]:
     try:
         async with db.begin():
             result = await db.execute(
@@ -26,8 +28,11 @@ async def create_job(*, db: AsyncSession, key_id: UUID, job_definition: base_obj
                 return None, AppCode.API_KEY_INVALID
 
             db_engine_id = None
+            engines = select(model.Engine)
+            if require_public_engine:
+                engines = engines.where(model.Engine.public.is_(True))
             if job_definition.engine_name is not None:
-                query = select(model.Engine).where(model.Engine.name == job_definition.engine_name)
+                query = engines.where(model.Engine.name == job_definition.engine_name)
                 if job_definition.engine_version is not None:
                     query = query.where(model.Engine.version == job_definition.engine_version)
                 result = await db.execute(query)
@@ -39,7 +44,7 @@ async def create_job(*, db: AsyncSession, key_id: UUID, job_definition: base_obj
                 logger.info(f"Found {len(db_engines)} engines matching name/version")
 
                 active_engines = [e for e in db_engines if e.active]
-                if active_engine and not active_engines:
+                if require_active_engine and not active_engines:
                     return None, AppCode.ENGINE_INACTIVE
                 # Prefer the active version when unspecified, but an admin can
                 # still select an engine whose versions are all inactive.
@@ -47,8 +52,8 @@ async def create_job(*, db: AsyncSession, key_id: UUID, job_definition: base_obj
 
                 db_engine_id = db_engines[0].id
             else:
-                query = select(model.Engine).where(model.Engine.default.is_(True))
-                if active_engine:
+                query = engines.where(model.Engine.default.is_(True))
+                if require_active_engine:
                     query = query.where(model.Engine.active.is_(True))
                 result = await db.execute(query)
                 db_engine = result.scalar_one_or_none()

@@ -171,7 +171,11 @@ async def post_job(
                 code=AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_VERSION,
                 detail=POST_JOB_RESPONSES[AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_VERSION]["detail"]
             )
-        db_job, job_code = await user_cruds.create_job(db=db, key_id=key.id, job_definition=job_definition, active_engine=True)
+        db_job, job_code = await user_cruds.create_job(
+            db=db, key_id=key.id, job_definition=job_definition,
+            require_active_engine=True,
+            require_public_engine=key.role != base_objects.KeyRole.MANAGER,
+        )
 
     if job_code == AppCode.ENGINE_NOT_FOUND:
         raise DocAPIClientErrorException(

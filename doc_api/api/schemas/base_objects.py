@@ -656,6 +656,11 @@ class Engine(BaseModel):
         description="Whether this engine is currently active and available for use.",
         examples=[True],
     )
+    public: bool = Field(
+        True,
+        description="Whether this engine is visible and selectable by regular users when active.",
+        examples=[True],
+    )
     created_date: Optional[datetime] = Field(
         None,
         description="Timestamp when the engine was added (in UTC).",
@@ -706,6 +711,11 @@ class EngineNew(BaseModel):
         description="Whether this engine is currently active and available for use.",
         examples=[True],
     )
+    public: bool = Field(
+        True,
+        description="Whether this engine should be visible and selectable by regular users when active.",
+        examples=[True],
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -739,6 +749,11 @@ class EngineUpdate(BaseModel):
     active: Optional[bool] = Field(
         None,
         description="Whether this engine is currently active and available for use.",
+        examples=[True],
+    )
+    public: Optional[bool] = Field(
+        None,
+        description="Whether this engine should be visible and selectable by regular users when active.",
         examples=[True],
     )
 

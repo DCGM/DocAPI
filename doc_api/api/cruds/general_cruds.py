@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Tuple, Optional, List
 from uuid import UUID
 
-from sqlalchemy import select, exc, Row, func
+from sqlalchemy import select, exc, Row, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, defer
 
@@ -268,12 +268,19 @@ async def update_image(*, db: AsyncSession, image_id: UUID, image_update: base_o
         raise DBError(f"Failed updating image.") from e
 
 
-async def get_engine(*, db: AsyncSession, engine_id: UUID) -> Tuple[Optional[model.Engine], AppCode]:
+async def get_engine(*, db: AsyncSession, engine_id: UUID,
+                     worker_key_id: Optional[UUID] = None) -> Tuple[Optional[model.Engine], AppCode]:
     try:
         async with db.begin():
-            result = await db.execute(
-                select(model.Engine).where(model.Engine.id == engine_id)
-            )
+            query = select(model.Engine).where(model.Engine.id == engine_id)
+            if worker_key_id is not None:
+                assigned_job = select(model.Job.id).where(
+                    model.Job.engine_id == model.Engine.id,
+                    model.Job.worker_key_id == worker_key_id,
+                    model.Job.state == base_objects.ProcessingState.PROCESSING,
+                )
+                query = query.where(or_(model.Engine.active.is_(True), assigned_job.exists()))
+            result = await db.execute(query)
             db_engine = result.scalar_one_or_none()
 
             if db_engine is None:
@@ -310,7 +317,8 @@ async def get_engines(*, db: AsyncSession,
                       engine_name: Optional[str],
                       engine_version: Optional[str],
                       default: Optional[bool] = None,
-                      active: Optional[bool] = None) -> Tuple[List[model.Engine], AppCode]:
+                      active: Optional[bool] = None,
+                      public: Optional[bool] = None) -> Tuple[List[model.Engine], AppCode]:
     try:
         async with db.begin():
             query = select(model.Engine)
@@ -322,6 +330,8 @@ async def get_engines(*, db: AsyncSession,
                 query = query.where(model.Engine.default.is_(default))
             if active is not None:
                 query = query.where(model.Engine.active.is_(active))
+            if public is not None:
+                query = query.where(model.Engine.public.is_(public))
 
             result = await db.scalars(query)
             db_engines = list(result.all())

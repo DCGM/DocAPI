@@ -164,6 +164,7 @@ own-job listing and access to known jobs belonging to other owners.
 - [x] **422** — invalid request; `REQUEST_VALIDATION_ERROR`. [`test_user.py::test_post_job_422_invalid_request`](test_user.py).
 - [x] **404** — engine not found; `ENGINE_NOT_FOUND`. [`test_user.py::test_post_job_404_engine_not_found`](test_user.py).
 - [x] **409** — engine inactive; `ENGINE_INACTIVE`. [`test_user.py::test_post_job_409_engine_inactive`](test_user.py).
+- [x] Private engines are excluded from explicit and default user job selection. [`test_user.py::test_post_job_skips_private_engines`](test_user.py).
 - [x] **403** — explicit engine version; `API_KEY_FORBIDDEN_FOR_ENGINE_VERSION`. [`test_user.py::test_post_job_403_explicit_engine_version`](test_user.py).
 - [x] **422** — extension policy; `REQUEST_VALIDATION_ERROR`. [`test_user.py::test_post_job_422_extension_policy`](test_user.py).
 
@@ -357,7 +358,8 @@ creation-date ordering.
 
 #### GET /v1/engines - 200, 403, 422
 
-- [x] **200** — public fields; `ENGINES_RETRIEVED`. [`test_user.py::test_get_engines_200_public_fields`](test_user.py).
+- [x] **200** — public listings and worker discovery of private engines with upload metadata; `ENGINES_RETRIEVED`. [`test_user.py::test_get_engines_200_public_fields`](test_user.py).
+- [x] Management can set engine visibility at creation and update it independently of activation. [`test_admin.py::test_manage_engine_visibility`](test_admin.py).
 - [x] **403** — admin filters. [`test_user.py::test_get_engines_403_admin_filters`](test_user.py).
 - [x] **422** — invalid filter; `REQUEST_VALIDATION_ERROR`. [`test_user.py::test_get_engines_422_invalid_filter`](test_user.py).
 
@@ -470,6 +472,7 @@ authentication are checked independently of documentation visibility.
 - [x] **410** — default case; `JOB_RETRIEVED`, `ENGINE_FILES_GONE`. [`test_worker.py::test_get_engine_files_410`](test_worker.py).
 - [x] **422** — invalid request; `REQUEST_VALIDATION_ERROR`. [`test_worker.py::test_get_engine_files_422_invalid_request`](test_worker.py).
 - [x] **404** — engine not found; `ENGINE_NOT_FOUND`. [`test_worker.py::test_get_engine_files_404_engine_not_found`](test_worker.py).
+- [x] Private archives are available while active or during a matching worker lease. [`test_worker.py::test_get_private_engine_files_respects_worker_lease`](test_worker.py).
 - [x] **200** — stream failure. [`test_worker.py::test_get_engine_files_200_stream_failure`](test_worker.py).
 
 #### POST /v1/jobs/{job_id}/result - 201, 200, 403, 404, 409, 415, 422, 400, 500
@@ -883,6 +886,7 @@ current coverage scope.
 - [x] upgrade image input urls. [`test_migrations.py::test_upgrade_image_input_url_flags`](test_migrations.py).
 
 - [x] upgrade job attempt logs. [`test_migrations.py::test_upgrade_job_attempt_logs`](test_migrations.py).
+- [x] Engine visibility migration preserves existing engine activation and defaults. [`test_migrations.py::test_upgrade_engine_visibility`](test_migrations.py).
 
 ### Build identity and migration metadata
 

@@ -96,9 +96,11 @@ GET_ENGINES_RESPONSES = {
     response_model=DocAPIResponseOK[List[base_objects.Engine]],
     tags=["User"],
     openapi_extra={"x-order": 100},
-    description="Retrieve a list of all available engines.\n\n"
-                "You can filter engines by name, version, and default status.\n\n"
-                "`active` and `show_definition` are meant only for admins.",
+    description="Users and readers see public active engines. Workers see all active engines "
+                "with their UUIDs and archive upload timestamps. Admins and managers can also see "
+                "inactive engines and use the `active` and `show_definition` filters.\n\n"
+                "All callers can filter by name, version, default status, and public visibility. "
+                "Filters apply within the caller's access. For users and readers, `public=false` returns an empty list.",
     responses=make_responses(GET_ENGINES_RESPONSES))
 async def get_engines(
         request: Request,
@@ -106,17 +108,14 @@ async def get_engines(
         version: Optional[str] = None,
         default: Optional[bool] = None,
         active: Optional[bool] = None,
+        public: Optional[bool] = None,
         show_definition: bool = False,
         key: model.Key = Depends(require_api_key(base_objects.KeyRole.READONLY, base_objects.KeyRole.USER, base_objects.KeyRole.WORKER)),
         db: AsyncSession = Depends(get_async_session)):
 
-    if key.role in {base_objects.KeyRole.ADMIN, base_objects.KeyRole.MANAGER}:
-        db_engines, code = await general_cruds.get_engines(db=db,
-                                                           engine_name=name,
-                                                           engine_version=version,
-                                                           default=default,
-                                                           active=active)
-    else:
+    is_management = key.role in {base_objects.KeyRole.ADMIN, base_objects.KeyRole.MANAGER}
+    user_or_reader = key.role in {base_objects.KeyRole.USER, base_objects.KeyRole.READONLY}
+    if not is_management:
         if active is not None:
             raise DocAPIClientErrorException(
                 status=status.HTTP_403_FORBIDDEN,
@@ -129,23 +128,27 @@ async def get_engines(
                 code=AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION,
                 detail=GET_ENGINES_RESPONSES[AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION]["detail"]
             )
-        db_engines, code = await general_cruds.get_engines(db=db,
-                                                           engine_name=name,
-                                                           engine_version=version,
-                                                           default=default,
-                                                           active=True)
+    if user_or_reader and public is False:
+        db_engines, code = [], AppCode.ENGINES_RETRIEVED
+    else:
+        db_engines, code = await general_cruds.get_engines(
+            db=db, engine_name=name, engine_version=version, default=default,
+            active=active if is_management else True,
+            public=True if user_or_reader else public,
+        )
 
     if code == AppCode.ENGINES_RETRIEVED:
         engines: List[base_objects.Engine] = []
         for db_engine in db_engines:
             engine = base_objects.Engine.model_validate(db_engine).model_dump()
-            if key.role not in {base_objects.KeyRole.ADMIN, base_objects.KeyRole.MANAGER}:
-                engine.pop("id")
+            if not is_management:
+                if user_or_reader:
+                    engine.pop("id")
+                    engine.pop("files_updated", None)
                 engine.pop("active", None)
                 engine.pop("definition", None)
                 engine.pop("created_date", None)
                 engine.pop("last_used", None)
-                engine.pop("files_updated", None)
             else:
                 if not show_definition:
                     engine.pop("definition", None)
@@ -161,7 +164,7 @@ async def get_engines(
             code=AppCode.ENGINES_RETRIEVED,
             detail=GET_ENGINES_RESPONSES[AppCode.ENGINE_RETRIEVED]["detail"],
             data=engines,
-        ), exclude_none=key.role in {base_objects.KeyRole.USER, base_objects.KeyRole.READONLY})
+        ), exclude_none=user_or_reader)
 
     raise RouteInvariantError(code=code, request=request)
 

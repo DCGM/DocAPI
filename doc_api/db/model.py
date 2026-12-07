@@ -140,6 +140,7 @@ class Engine(Base):
 
     default: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
     active: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    public: Mapped[bool] = mapped_column(default=True, nullable=False)
 
     created_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
     last_used: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True, index=True)

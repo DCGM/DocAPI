@@ -1560,10 +1560,12 @@ async def test_put_job_start_409_queued_during_request(client, admin_headers, jo
     ({}, ["A", "B"]), ({"active": "false"}, ["B"]),
     ({"name": "A", "version": "1"}, ["A"]), ({"default": "true"}, ["A"]),
     ({"name": "missing"}, []),
+    ({"public": "true"}, ["A"]), ({"public": "false"}, ["B"]),
+    ({"public": "false", "active": "true"}, []),
 ])
 async def test_get_engines_200_admin_filters(client, management_headers, engine_factory, params, names):
     await engine_factory(name="A", default=True)
-    await engine_factory(name="B", active=False)
+    await engine_factory(name="B", active=False, public=False)
     response = await client.get("/v1/engines", headers=management_headers, params={**params, "show_definition": "true"})
     assert response.status_code == 200, response.text
     assert [engine["name"] for engine in response.json()["data"]] == names
@@ -1571,6 +1573,22 @@ async def test_get_engines_200_admin_filters(client, management_headers, engine_
         assert engine["id"] is not None
         assert engine["definition"] == {"type": "test"}
 
+
+@pytest.mark.asyncio
+async def test_manage_engine_visibility(client, management_headers):
+    response = await client.post("/v1/admin/engines", headers=management_headers, json={
+        "name": "Private", "version": "1", "description": "Worker resources", "public": False,
+    })
+    assert response.status_code == 201, response.text
+
+    for fields, expected in [({"description": "Updated"}, False), ({"public": True}, True)]:
+        response = await client.patch("/v1/admin/engines/Private/1", headers=management_headers, json=fields)
+        assert response.status_code == 200, response.text
+        response = await client.get("/v1/engines", params={"name": "Private"}, headers=management_headers)
+        assert response.status_code == 200, response.text
+        engine, = response.json()["data"]
+        assert engine["public"] is expected
+        assert engine["active"] is True
 
 
 @pytest.mark.asyncio

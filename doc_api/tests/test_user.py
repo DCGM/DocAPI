@@ -205,6 +205,21 @@ async def test_post_job_409_engine_inactive(client, user_headers, engine_factory
 
 
 @pytest.mark.asyncio
+async def test_post_job_skips_private_engines(client, user_headers, engine_factory, db_sessions):
+    private = await engine_factory(name="Private", public=False, default=True)
+    response = await client.post("/v1/jobs", headers=user_headers,
+                                 json={"images": [], "engine_name": private.name})
+    assert response.status_code == 404, response.text
+    assert response.json()["code"] == AppCode.ENGINE_NOT_FOUND.value
+
+    response = await client.post("/v1/jobs", headers=user_headers, json={"images": []})
+    assert response.status_code == 201, response.text
+    async with db_sessions() as db:
+        job = await db.get(model.Job, UUID(response.json()["data"]["id"]))
+        assert job.engine_id is None
+
+
+@pytest.mark.asyncio
 async def test_post_job_403_explicit_engine_version(client, user_headers):
     response = await client.post("/v1/jobs", headers=user_headers,
                                  json={"images": [], "engine_name": "Engine", "engine_version": "1"})
@@ -382,7 +397,7 @@ async def test_post_job_422_image_order_out_of_range_or_type(client, user_header
 
 @pytest.mark.asyncio
 async def test_post_job_201_manager_explicit_engine_version(client, manager_headers, engine_factory):
-    engine = await engine_factory(active=True)
+    engine = await engine_factory(active=True, public=False)
     response = await client.post("/v1/jobs", headers=manager_headers,
                                  json={"images": [], "engine_name": engine.name, "engine_version": engine.version})
     assert response.status_code == 201, response.text
@@ -4022,15 +4037,39 @@ async def test_get_root_307_docs_redirect(client):
 async def test_get_engines_200_public_fields(client, engine_factory, role):
     await engine_factory(name="Engine10")
     await engine_factory(name="Engine2")
-    await engine_factory(name="Hidden", active=False)
+    await engine_factory(name="Inactive", active=False)
+    private = await engine_factory(name="Private", public=False, files_updated=datetime.now(timezone.utc))
+    await engine_factory(name="InactivePrivate", active=False, public=False)
     headers = {"X-API-Key": getattr(config, f"TEST_{role.upper()}_KEY")}
     response = await client.get("/v1/engines", headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["code"] == AppCode.ENGINES_RETRIEVED.value
     engines = response.json()["data"]
-    assert [e["name"] for e in engines] == ["Engine2", "Engine10"]
+    assert [e["name"] for e in engines] == (
+        ["Engine2", "Engine10", "Private"] if role == "worker" else ["Engine2", "Engine10"]
+    )
     for engine in engines:
-        assert all(engine.get(field) is None for field in ("id", "active", "definition", "created_date", "last_used", "files_updated"))
+        assert all(engine.get(field) is None for field in ("active", "definition", "created_date", "last_used"))
+        if role != "worker":
+            assert engine.get("id") is None and engine.get("files_updated") is None
+
+    response = await client.get("/v1/engines", params={"name": private.name}, headers=headers)
+    assert response.status_code == 200, response.text
+    if role == "worker":
+        engine, = response.json()["data"]
+        assert engine["public"] is False
+        assert engine["id"] == str(private.id)
+        assert datetime.fromisoformat(engine["files_updated"]) == private.files_updated
+    else:
+        assert response.json()["data"] == []
+
+    for public, expected in (
+        ("true", ["Engine2", "Engine10"]),
+        ("false", ["Private"] if role == "worker" else []),
+    ):
+        response = await client.get("/v1/engines", params={"public": public}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert [engine["name"] for engine in response.json()["data"]] == expected
 
 
 @pytest.mark.asyncio
@@ -4048,9 +4087,10 @@ async def test_get_engines_403_admin_filters(client, params, code, role):
 
 
 @pytest.mark.parametrize("user_role", ["user", "admin", "manager"])
+@pytest.mark.parametrize("field", ["default", "public"])
 @pytest.mark.asyncio
-async def test_get_engines_422_invalid_filter(client, user_headers):
-    response = await client.get("/v1/engines", headers=user_headers, params={"default": "invalid"})
+async def test_get_engines_422_invalid_filter(client, user_headers, field):
+    response = await client.get("/v1/engines", headers=user_headers, params={field: "invalid"})
     assert response.status_code == 422, response.text
     assert response.json()["code"] == AppCode.REQUEST_VALIDATION_ERROR.value
 

@@ -185,7 +185,8 @@ async def new_engine(*, db: AsyncSession, engine_new: base_objects.EngineNew) ->
                 description=engine_new.description,
                 definition=engine_new.definition,
                 default=engine_new.default,
-                active=engine_new.active
+                active=engine_new.active,
+                public=engine_new.public,
             )
 
             db.add(db_engine)
@@ -245,6 +246,9 @@ async def update_engine(*, db: AsyncSession, engine_name: str, engine_version: s
 
             if "definition" in engine_update.model_fields_set:
                 db_engine.definition = engine_update.definition
+
+            if engine_update.public is not None:
+                db_engine.public = engine_update.public
 
             if engine_update.default is not None:
                 if engine_update.default:
