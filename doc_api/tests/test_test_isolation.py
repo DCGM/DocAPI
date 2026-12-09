@@ -15,6 +15,8 @@ from sqlalchemy import text
 async def test_failed_tests_drop_databases(isolated_database, tmp_path):
     # Copy the real fixtures into an independent suite. The parent test can then
     # inspect PostgreSQL after the child's failed assertion and setup failure.
+    # The child runs without the warnings plugin, so warnings from dependencies do
+    # not change the outcome counts its summary is checked for.
     fixtures = Path(__file__).with_name("conftest.py")
     (tmp_path / "conftest.py").write_text(fixtures.read_text())
     (tmp_path / "test_child.py").write_text('''
@@ -56,7 +58,7 @@ async def test_next_test_is_empty(client, db_sessions):
 ''')
     result = await asyncio.to_thread(
         subprocess.run,
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "log_cli=false",
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:warnings", "-o", "log_cli=false",
          "-o", "asyncio_mode=strict", "-o", "asyncio_default_fixture_loop_scope=function", str(tmp_path)],
         cwd=tmp_path, env=os.environ.copy(), capture_output=True, text=True, timeout=90,
     )
