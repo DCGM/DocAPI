@@ -371,8 +371,6 @@ class DocClientWrapper(ABC):
             elif job.state == "failed":
                 logger.error("Job failed")
                 return None
-            elif job.state == "new":
-                raise ValueError("Job is in state 'new', waiting for the results does not make sense")
             else:
                 # Job still in progress, wait and try again
                 logger.info(f"Job status: {job.state}, progress: {job.progress}")
