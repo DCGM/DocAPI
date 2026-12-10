@@ -84,9 +84,9 @@ GET_ENGINES_RESPONSES = {
     },
     AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION: {
         "status": fastapi.status.HTTP_403_FORBIDDEN,
-        "description": "Regular API keys are not allowed to use 'show_definition'.",
+        "description": "User and readonly API keys are not allowed to use 'show_definition'.",
         "model": DocAPIResponseClientError,
-        "detail": "Regular API keys are not allowed to use 'show_definition'."
+        "detail": "User and readonly API keys are not allowed to use 'show_definition'."
     }
 }
 @root_router.get(
@@ -97,8 +97,9 @@ GET_ENGINES_RESPONSES = {
     tags=["User"],
     openapi_extra={"x-order": 100},
     description="Users and readers see public active engines. Workers see all active engines "
-                "with their UUIDs and archive upload timestamps. Admins and managers can also see "
-                "inactive engines and use the `active` and `show_definition` filters.\n\n"
+                "with their UUIDs and archive upload timestamps, and with `show_definition` also their "
+                "definitions. Admins and managers can also see inactive engines, use the `active` filter "
+                "and see definitions with `show_definition`.\n\n"
                 "All callers can filter by name, version, default status, and public visibility. "
                 "Filters apply within the caller's access. For users and readers, `public=false` returns an empty list.",
     responses=make_responses(GET_ENGINES_RESPONSES))
@@ -122,7 +123,7 @@ async def get_engines(
                 code=AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_ACTIVE,
                 detail=GET_ENGINES_RESPONSES[AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_ACTIVE]["detail"]
             )
-        if show_definition:
+        if show_definition and user_or_reader:
             raise DocAPIClientErrorException(
                 status=status.HTTP_403_FORBIDDEN,
                 code=AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION,
@@ -146,12 +147,10 @@ async def get_engines(
                     engine.pop("id")
                     engine.pop("files_updated", None)
                 engine.pop("active", None)
-                engine.pop("definition", None)
                 engine.pop("created_date", None)
                 engine.pop("last_used", None)
-            else:
-                if not show_definition:
-                    engine.pop("definition", None)
+            if not show_definition:
+                engine.pop("definition", None)
             engines.append(base_objects.Engine(**engine))
 
         # Natural sort by name (primary) then version (secondary)

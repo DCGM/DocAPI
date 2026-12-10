@@ -359,8 +359,9 @@ creation-date ordering.
 #### GET /v1/engines - 200, 403, 422
 
 - [x] **200** — public listings and worker discovery of private engines with upload metadata; `ENGINES_RETRIEVED`. [`test_user.py::test_get_engines_200_public_fields`](test_user.py).
+- [x] **200** — workers see engine definitions with `show_definition`; `ENGINES_RETRIEVED`. [`test_user.py::test_get_engines_200_worker_definitions`](test_user.py).
 - [x] Management can set engine visibility at creation and update it independently of activation. [`test_admin.py::test_manage_engine_visibility`](test_admin.py).
-- [x] **403** — admin filters. [`test_user.py::test_get_engines_403_admin_filters`](test_user.py).
+- [x] **403** — admin filters: `active` for non-management keys, `show_definition` for user and readonly keys. [`test_user.py::test_get_engines_403_admin_filters`](test_user.py).
 - [x] **422** — invalid filter; `REQUEST_VALIDATION_ERROR`. [`test_user.py::test_get_engines_422_invalid_filter`](test_user.py).
 
 #### GET /openapi.json - 200

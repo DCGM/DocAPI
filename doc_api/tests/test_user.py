@@ -4073,12 +4073,29 @@ async def test_get_engines_200_public_fields(client, engine_factory, role):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("params,code", [
-    ({"active": "true"}, AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_ACTIVE),
-    ({"active": "false"}, AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_ACTIVE),
-    ({"show_definition": "true"}, AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION),
+async def test_get_engines_200_worker_definitions(client, engine_factory):
+    await engine_factory(name="Public")
+    await engine_factory(name="Inactive", active=False)
+    private = await engine_factory(name="Private", public=False, files_updated=datetime.now(timezone.utc))
+    response = await client.get("/v1/engines", params={"show_definition": "true"},
+                                headers={"X-API-Key": config.TEST_WORKER_KEY})
+    assert response.status_code == 200, response.text
+    assert response.json()["code"] == AppCode.ENGINES_RETRIEVED.value
+    engines = response.json()["data"]
+    assert [engine["name"] for engine in engines] == ["Private", "Public"]
+    for engine in engines:
+        assert engine["definition"] == {"type": "test"}
+        assert all(engine.get(field) is None for field in ("active", "created_date", "last_used"))
+    assert engines[0]["id"] == str(private.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params,code,role", [
+    *((params, AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_ACTIVE, role)
+      for params in ({"active": "true"}, {"active": "false"}) for role in ("readonly", "user", "worker")),
+    *(({"show_definition": "true"}, AppCode.API_KEY_FORBIDDEN_FOR_ENGINE_DEFINITION, role)
+      for role in ("readonly", "user")),
 ])
-@pytest.mark.parametrize("role", ["readonly", "user", "worker"])
 async def test_get_engines_403_admin_filters(client, params, code, role):
     response = await client.get("/v1/engines", params=params,
         headers={"X-API-Key": getattr(config, f"TEST_{role.upper()}_KEY")})
